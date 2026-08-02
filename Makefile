@@ -59,7 +59,9 @@ SRCS		:= state.c \
 			   malloc.c \
 			   free.c \
 			   realloc.c \
-			   calloc.c
+			   calloc.c \
+			   output.c \
+			   show_alloc_mem.c
 
 OBJS		:= $(addprefix $(OBJS_DIR)/, $(SRCS:.c=.o))
 DEPS		:= $(OBJS:.o=.d)
