@@ -20,6 +20,7 @@
 t_state	g_malloc = {
 	.zones = NULL,
 	.page_size = 0,
+	.max_alloc = 0,
 	.initialized = 0
 };
 
