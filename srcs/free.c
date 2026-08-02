@@ -62,7 +62,7 @@ static void	release_zone_if_useless(t_zone *zone)
 **   6. 前後の空きブロックと結合 (デフラグ)
 **   7. ゾーンが空になったら返却を検討
 */
-void	free(void *ptr)
+void	free_unlocked(void *ptr)
 {
 	t_zone	*zone;
 	t_block	*block;
@@ -84,4 +84,11 @@ void	free(void *ptr)
 	zone->free_bytes += capacity;
 	block_coalesce(zone, block);
 	release_zone_if_useless(zone);
+}
+
+void	free(void *ptr)
+{
+	malloc_lock();
+	free_unlocked(ptr);
+	malloc_unlock();
 }

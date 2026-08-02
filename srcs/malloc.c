@@ -66,7 +66,19 @@ static t_block	*alloc_large(size_t need, size_t requested)
 	return (block_alloc_in_zone(zone, need, requested));
 }
 
-void	*malloc(size_t size)
+/*
+** ロックを取らない本体。
+**
+** realloc が内部からこれを呼ぶ。realloc が公開版の malloc を呼ぶ設計だと、
+** realloc が握っているロックを malloc がもう一度取ろうとして
+** 自己デッドロックする。
+**
+** 再帰 mutex にすれば動くが、PTHREAD_MUTEX_RECURSIVE は
+** 静的初期化子の名前が macOS と Linux で異なり移植性を落とす。
+** かつ「どこでロックが取られたか」が曖昧になり保守しづらい。
+** ロックを取る層 (公開 API) と取らない層 (内部) を分けるのが素直。
+*/
+void	*malloc_unlocked(size_t size)
 {
 	size_t	need;
 	t_block	*block;
@@ -89,4 +101,14 @@ void	*malloc(size_t size)
 		return (NULL);
 	}
 	return (block_payload(block));
+}
+
+void	*malloc(size_t size)
+{
+	void	*ptr;
+
+	malloc_lock();
+	ptr = malloc_unlocked(size);
+	malloc_unlock();
+	return (ptr);
 }
