@@ -208,6 +208,9 @@ size_t	max_payload_for(int type);
 t_zone	*zone_create(int type, size_t payload);
 void	zone_destroy(t_zone *zone);
 int		zone_contains(t_zone *zone, void *ptr);
+t_zone	*zone_find(void *ptr);
+int		zone_is_empty(t_zone *zone);
+int		zone_has_other_empty(t_zone *self);
 
 /* block.c — ゾーン内部の切り分け */
 void	*block_payload(t_block *block);
@@ -216,5 +219,7 @@ size_t	block_capacity(t_zone *zone, t_block *block);
 t_block	*block_find_free(t_zone *zone, size_t size);
 t_block	*block_split(t_block *block, size_t need);
 t_block	*block_alloc_in_zone(t_zone *zone, size_t need, size_t requested);
+t_block	*block_coalesce(t_zone *zone, t_block *block);
+int		block_is_valid(t_zone *zone, t_block *block);
 
 #endif
