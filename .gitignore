@@ -1,0 +1,14 @@
+# build artifacts
+*.o
+*.d
+*.so
+*.a
+libft_malloc.so
+libft_malloc_*.so
+
+# subject / local material (not part of the deliverable)
+*.pdf
+venv/
+
+# macOS
+.DS_Store
