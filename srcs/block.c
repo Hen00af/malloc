@@ -34,6 +34,32 @@ t_block	*payload_block(void *ptr)
 
 /*
 ** ==========================================================================
+**  ブロックの実容量
+** ==========================================================================
+**
+** 使用中ブロックの size は「利用者の要求サイズ」であって容量ではない
+** (理由はヘッダのコメント参照)。実際に使える容量はレイアウトから導出する。
+**
+** ブロックは隙間なく並んでいるという不変条件があるので、
+**
+**     容量 = 次のブロックの先頭 - 自分の先頭 - ヘッダ 32 バイト
+**
+** 末尾ブロックには「次」がないので、代わりにゾーン終端との距離を使う。
+** ゾーンを引数に取るのはこのためだけ。
+*/
+size_t	block_capacity(t_zone *zone, t_block *block)
+{
+	char	*end;
+
+	if (block->next)
+		end = (char *)block->next;
+	else
+		end = (char *)zone + zone->total_size;
+	return ((size_t)(end - (char *)block) - BLOCK_HEADER_SIZE);
+}
+
+/*
+** ==========================================================================
 **  空きブロック探索 ── first fit
 ** ==========================================================================
 **
@@ -87,16 +113,20 @@ t_block	*block_find_free(t_zone *zone, size_t size)
 ** (内部断片化として飲む)。「使えないゴミを量産するより、
 ** 少し多めに渡して後で丸ごと再利用できる方がよい」という判断。
 **
+** 引数 need はアライメント調整済みのサイズ (16 の倍数)。
+** 要求サイズそのものではないことに注意。切り出す位置は 16 の倍数でなければ
+** 次のブロックのペイロードが境界を割る。
+**
 ** 戻り値: 新しくできた空きブロック。分割しなかったときは NULL。
 */
-t_block	*block_split(t_block *block, size_t size)
+t_block	*block_split(t_block *block, size_t need)
 {
 	t_block	*rest;
 
-	if (block->size < size + BLOCK_HEADER_SIZE + ALIGNMENT)
+	if (block->size < need + BLOCK_HEADER_SIZE + ALIGNMENT)
 		return (NULL);
-	rest = (t_block *)((char *)block + BLOCK_HEADER_SIZE + size);
-	rest->size = block->size - size - BLOCK_HEADER_SIZE;
+	rest = (t_block *)((char *)block + BLOCK_HEADER_SIZE + need);
+	rest->size = block->size - need - BLOCK_HEADER_SIZE;
 	rest->is_free = 1;
 	rest->magic = BLOCK_MAGIC;
 	rest->prev = block;
@@ -104,7 +134,7 @@ t_block	*block_split(t_block *block, size_t size)
 	if (block->next)
 		block->next->prev = rest;
 	block->next = rest;
-	block->size = size;
+	block->size = need;
 	return (rest);
 }
 
@@ -119,20 +149,26 @@ t_block	*block_split(t_block *block, size_t size)
 **   1. 見つけたブロックは空きプールから抜ける → free_bytes -= block->size
 **   2. 分割できたら残りが空きプールに入る     → free_bytes += rest->size
 **
-** 差額 (size + BLOCK_HEADER_SIZE) がこの確保で消費された空き容量。
+** 差額 (need + BLOCK_HEADER_SIZE) がこの確保で消費された空き容量。
+**
+** need      : アライメント調整後のサイズ。探索と分割に使う。
+** requested : 利用者が渡した生のサイズ。確定後に size へ書き込む。
+**             以降このブロックの size は「要求サイズ」を意味し、
+**             容量が要るときは block_capacity() で導出する。
 */
-t_block	*block_alloc_in_zone(t_zone *zone, size_t size)
+t_block	*block_alloc_in_zone(t_zone *zone, size_t need, size_t requested)
 {
 	t_block	*block;
 	t_block	*rest;
 
-	block = block_find_free(zone, size);
+	block = block_find_free(zone, need);
 	if (!block)
 		return (NULL);
 	zone->free_bytes -= block->size;
-	rest = block_split(block, size);
+	rest = block_split(block, need);
 	if (rest)
 		zone->free_bytes += rest->size;
 	block->is_free = 0;
+	block->size = requested;
 	return (block);
 }

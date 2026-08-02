@@ -55,7 +55,8 @@ OBJS_DIR	:= objs
 SRCS		:= state.c \
 			   utils.c \
 			   zone.c \
-			   block.c
+			   block.c \
+			   malloc.c
 
 OBJS		:= $(addprefix $(OBJS_DIR)/, $(SRCS:.c=.o))
 DEPS		:= $(OBJS:.o=.d)

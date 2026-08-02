@@ -81,6 +81,29 @@ typedef enum e_zone_type
 ** next / prev はゾーン内のブロックを「アドレス昇順」で繋ぐ。
 ** アドレス順に並んでいるからこそ、free 時に前後の空きブロックとの結合
 ** (coalescing) が O(1) でできる。
+**
+** --------------------------------------------------------------------------
+** size フィールドの意味は is_free で変わる。ここが本実装の要。
+** --------------------------------------------------------------------------
+**
+**   is_free == 1 : size = このブロックが提供できる容量 (16 の倍数)
+**   is_free == 0 : size = 利用者が malloc に渡した「そのままのバイト数」
+**
+** なぜ使用中は要求サイズを持つのか。subject の表示例:
+**
+**     0xA0020 - 0xA004A : 42 bytes      0xA004A - 0xA0020 = 42
+**     0xAD020 - 0xADEAD : 3725 bytes    0xADEAD - 0xAD020 = 3725
+**     0xB0020 - 0xBBEEF : 48847 bytes   0xBBEEF - 0xB0020 = 48847
+**
+** どれも 16 の倍数ではない。つまり show_alloc_mem は切り上げ後の容量ではなく
+** 「利用者が要求した値そのもの」を出すことが求められている。
+** 容量しか持たない設計だと malloc(42) が "48 bytes" と表示されてしまう。
+**
+** では使用中ブロックの容量はどこから得るのか → レイアウトから導出できる。
+** ブロックは隙間なく並んでいるので、次のブロックとの距離がそのまま容量。
+** (末尾ブロックだけはゾーン終端との距離)。block_capacity() がこれを行う。
+**
+** 解放時に size を容量へ書き戻すことで、上の 2 つの意味が矛盾せず両立する。
 */
 typedef struct s_block
 {
@@ -189,8 +212,9 @@ int		zone_contains(t_zone *zone, void *ptr);
 /* block.c — ゾーン内部の切り分け */
 void	*block_payload(t_block *block);
 t_block	*payload_block(void *ptr);
+size_t	block_capacity(t_zone *zone, t_block *block);
 t_block	*block_find_free(t_zone *zone, size_t size);
-t_block	*block_split(t_block *block, size_t size);
-t_block	*block_alloc_in_zone(t_zone *zone, size_t size);
+t_block	*block_split(t_block *block, size_t need);
+t_block	*block_alloc_in_zone(t_zone *zone, size_t need, size_t requested);
 
 #endif
