@@ -172,3 +172,110 @@ t_block	*block_alloc_in_zone(t_zone *zone, size_t need, size_t requested)
 	block->size = requested;
 	return (block);
 }
+
+/*
+** ==========================================================================
+**  結合 ── coalescing (デフラグ)
+** ==========================================================================
+**
+** free だけして結合しないと、隣り合った空きブロックが別々のまま残る。
+**
+**   各 100 バイトを確保したあと free(a); free(b); free(c); とすると
+**   → [free 100][free 100][free 100]
+**   → malloc(250) が失敗する。空きは 300 あるのに！
+**
+** これが外部断片化。合計は足りているのに連続領域が取れない状態。
+** 隣接する空きブロックを 1 つにまとめることで防ぐ。
+**
+**   → [free 364]   (100 + 32 + 100 + 32 + 100)
+**              ^^^ 消えたヘッダ 2 個分 64 バイトも使えるようになる
+**
+** ブロックがアドレス昇順で連結されているので、前後の判定は
+** prev / next を見るだけで済む (O(1))。これが PR#2 でアドレス順を
+** 選んだ理由の 1 つ。
+**
+** 戻り値は結合後のブロック (前と結合すると先頭が移動するため)。
+*/
+static void	block_merge_next(t_zone *zone, t_block *block)
+{
+	t_block	*victim;
+
+	victim = block->next;
+	block->size += BLOCK_HEADER_SIZE + victim->size;
+	block->next = victim->next;
+	if (victim->next)
+		victim->next->prev = block;
+	victim->magic = 0;
+	/*
+	** 吸収されたヘッダ 32 バイトがペイロードとして使えるようになるので
+	** 空き容量はその分だけ増える。
+	*/
+	zone->free_bytes += BLOCK_HEADER_SIZE;
+}
+
+t_block	*block_coalesce(t_zone *zone, t_block *block)
+{
+	if (block->next && block->next->is_free)
+		block_merge_next(zone, block);
+	if (block->prev && block->prev->is_free)
+	{
+		block = block->prev;
+		block_merge_next(zone, block);
+	}
+	return (block);
+}
+
+/*
+** ==========================================================================
+**  ブロックの妥当性検証
+** ==========================================================================
+**
+** free() に渡されたポインタが本当に自分の管理下のブロックを指しているかを
+** O(1) で判定する。subject の「いかなる場合も segfault / UB を起こすな」
+** への回答。
+**
+** 呼び出し前に「ptr がこのゾーンの範囲内」が確認済みであることが前提。
+** つまりヘッダを読む行為自体は必ずマップ済み領域内で完結し、
+** どんな不正な値が入っていても読み取りで落ちることはない。
+**
+** 検査項目:
+**   1. ヘッダがゾーン内に収まっているか
+**   2. ブロック開始位置が 16 の倍数か (ずれたポインタを弾く)
+**   3. マジックナンバー
+**   4. prev / next がゾーン内を指しているか
+**      → 3 を偶然通過したゴミを弾く。かつ次の 5 で
+**        デリファレンスしても安全であることを保証する
+**   5. 双方向リンクの整合 (prev->next == block など)
+**
+** 4 を 5 より先に行う順序が重要。順序を逆にすると、ゴミポインタを
+** デリファレンスしてマップ外を読み SEGV する。
+*/
+static int	in_zone_range(t_zone *zone, void *p)
+{
+	return ((char *)p >= (char *)zone + ZONE_HEADER_SIZE
+		&& (char *)p + BLOCK_HEADER_SIZE <= (char *)zone + zone->total_size);
+}
+
+int	block_is_valid(t_zone *zone, t_block *block)
+{
+	size_t	offset;
+
+	if (!in_zone_range(zone, block))
+		return (0);
+	offset = (size_t)((char *)block - ((char *)zone + ZONE_HEADER_SIZE));
+	if (offset % ALIGNMENT != 0)
+		return (0);
+	if (block->magic != BLOCK_MAGIC)
+		return (0);
+	if (block->prev && !in_zone_range(zone, block->prev))
+		return (0);
+	if (block->next && !in_zone_range(zone, block->next))
+		return (0);
+	if (block->prev && block->prev->next != block)
+		return (0);
+	if (block->next && block->next->prev != block)
+		return (0);
+	if (!block->prev && zone->blocks != block)
+		return (0);
+	return (1);
+}

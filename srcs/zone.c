@@ -191,3 +191,62 @@ int	zone_contains(t_zone *zone, void *ptr)
 	base = (char *)zone;
 	return ((char *)ptr > base && (char *)ptr < base + zone->total_size);
 }
+
+/*
+** ptr を含むゾーンを探す。見つからなければ NULL。
+**
+** リストがアドレス昇順なので、ゾーン先頭が ptr を追い越した時点で
+** 以降に含むゾーンは存在しない → 打ち切れる。
+** 「自分の管理外のポインタを free された」ケースで全ゾーン走査を
+** しなくて済む。
+**
+** これが free() における唯一の「本当に自分のものか」の判定基盤。
+** ここを通った時点で、以降のヘッダ読み取りはマップ済み領域内で
+** 完結することが保証される = 読み取りで SEGV しない。
+*/
+t_zone	*zone_find(void *ptr)
+{
+	t_zone	*zone;
+
+	zone = g_malloc.zones;
+	while (zone && (char *)zone <= (char *)ptr)
+	{
+		if (zone_contains(zone, ptr))
+			return (zone);
+		zone = zone->next;
+	}
+	return (NULL);
+}
+
+/*
+** ゾーンが完全に空か。
+** 不変条件「ゾーンは常にブロックで完全に覆われている」と
+** free 時の結合により、空のゾーンは必ず「空きブロック 1 個」になる。
+** つまりこの判定だけで十分。
+*/
+int	zone_is_empty(t_zone *zone)
+{
+	return (zone->blocks->next == NULL && zone->blocks->is_free);
+}
+
+/*
+** 同じ種別の空ゾーンが自分以外に存在するか。
+**
+** 空になった TINY / SMALL ゾーンを即座に munmap すると、
+** 「確保 → 解放 → 確保」を繰り返すプログラムで mmap/munmap が往復し、
+** subject の「munmap の回数も減らせ」に反する。
+** 各サイズクラスにつき空ゾーンを 1 つだけキャッシュとして残す。
+*/
+int	zone_has_other_empty(t_zone *self)
+{
+	t_zone	*zone;
+
+	zone = g_malloc.zones;
+	while (zone)
+	{
+		if (zone != self && zone->type == self->type && zone_is_empty(zone))
+			return (1);
+		zone = zone->next;
+	}
+	return (0);
+}
