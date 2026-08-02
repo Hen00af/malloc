@@ -186,4 +186,11 @@ t_zone	*zone_create(int type, size_t payload);
 void	zone_destroy(t_zone *zone);
 int		zone_contains(t_zone *zone, void *ptr);
 
+/* block.c — ゾーン内部の切り分け */
+void	*block_payload(t_block *block);
+t_block	*payload_block(void *ptr);
+t_block	*block_find_free(t_zone *zone, size_t size);
+t_block	*block_split(t_block *block, size_t size);
+t_block	*block_alloc_in_zone(t_zone *zone, size_t size);
+
 #endif
