@@ -160,7 +160,12 @@ void	*realloc(void *ptr, size_t size)
 	void	*result;
 
 	malloc_lock();
+	debug_load();
 	result = realloc_unlocked(ptr, size);
+	if (result != ptr)
+		debug_log("realloc (移動)", result, size);
+	else
+		debug_log("realloc (in-place)", result, size);
 	malloc_unlock();
 	return (result);
 }
