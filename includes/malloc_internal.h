@@ -193,6 +193,28 @@ extern pthread_mutex_t	g_malloc_lock;
 
 /*
 ** ==========================================================================
+**  6.5 出力バッファ
+** ==========================================================================
+**
+** show_alloc_mem は printf を使えない (自前 malloc の中から呼ぶと自己再入)。
+** かといって 1 文字ずつ write すると 100 ブロックの表示で数百回の syscall に
+** なるので、溜めてから一括で出す。
+**
+** 実体は呼び出し側のスタックに置く。static なバッファにすると
+** ファイルスコープ変数が増えて「グローバルは 2 個まで」に抵触するうえ、
+** スレッド間で共有されて出力が混ざる。
+*/
+# define OUTBUF_SIZE	4096
+
+typedef struct s_outbuf
+{
+	char	data[OUTBUF_SIZE];
+	size_t	len;
+	int		fd;
+}	t_outbuf;
+
+/*
+** ==========================================================================
 **  7. 内部関数
 ** ==========================================================================
 */
@@ -222,5 +244,12 @@ t_block	*block_split(t_block *block, size_t need);
 t_block	*block_alloc_in_zone(t_zone *zone, size_t need, size_t requested);
 t_block	*block_coalesce(t_zone *zone, t_block *block);
 int		block_is_valid(t_zone *zone, t_block *block);
+
+/* output.c — printf を使わない出力 */
+void	out_init(t_outbuf *buf, int fd);
+void	out_flush(t_outbuf *buf);
+void	out_str(t_outbuf *buf, const char *s);
+void	out_unbr(t_outbuf *buf, size_t n);
+void	out_ptr(t_outbuf *buf, void *p);
 
 #endif
