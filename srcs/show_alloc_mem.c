@@ -105,6 +105,7 @@ void	show_alloc_mem(void)
 	size_t		total;
 	int			type;
 
+	malloc_lock();
 	out_init(&buf, STDOUT_FILENO);
 	total = 0;
 	type = ZONE_TINY;
@@ -123,4 +124,5 @@ void	show_alloc_mem(void)
 	out_unbr(&buf, total);
 	out_str(&buf, " bytes\n");
 	out_flush(&buf);
+	malloc_unlock();
 }

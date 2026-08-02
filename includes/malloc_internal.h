@@ -245,6 +245,18 @@ t_block	*block_alloc_in_zone(t_zone *zone, size_t need, size_t requested);
 t_block	*block_coalesce(t_zone *zone, t_block *block);
 int		block_is_valid(t_zone *zone, t_block *block);
 
+/*
+** lock.c — bonus: スレッド安全性
+**
+** 公開 API (malloc/free/realloc/show_alloc_mem) がロックを取り、
+** 内部の *_unlocked 版は取らない。realloc が内部から malloc/free を
+** 呼ぶため、この層分けがないと自己デッドロックする。
+*/
+void	malloc_lock(void);
+void	malloc_unlock(void);
+void	*malloc_unlocked(size_t size);
+void	free_unlocked(void *ptr);
+
 /* output.c — printf を使わない出力 */
 void	out_init(t_outbuf *buf, int fd);
 void	out_flush(t_outbuf *buf);

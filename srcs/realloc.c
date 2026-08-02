@@ -95,14 +95,14 @@ static void	*realloc_move(t_block *block, size_t size)
 	void	*fresh;
 	size_t	copy;
 
-	fresh = malloc(size);
+	fresh = malloc_unlocked(size);
 	if (!fresh)
 		return (NULL);
 	copy = block->size;
 	if (copy > size)
 		copy = size;
 	ft_memcpy(fresh, block_payload(block), copy);
-	free(block_payload(block));
+	free_unlocked(block_payload(block));
 	return (fresh);
 }
 
@@ -128,14 +128,14 @@ static void	*realloc_move(t_block *block, size_t size)
 ** ここで malloc して返すと、利用者は「移動された」と思って元を使わなくなるが、
 ** 元の領域は他のアロケータのものなのでリークになる。何もしない方が安全。
 */
-void	*realloc(void *ptr, size_t size)
+static void	*realloc_unlocked(void *ptr, size_t size)
 {
 	t_zone	*zone;
 	t_block	*block;
 	size_t	need;
 
 	if (!ptr)
-		return (malloc(size));
+		return (malloc_unlocked(size));
 	zone = zone_find(ptr);
 	if (!zone)
 		return (NULL);
@@ -153,4 +153,14 @@ void	*realloc(void *ptr, size_t size)
 			return (block->size = size, ptr);
 	}
 	return (realloc_move(block, size));
+}
+
+void	*realloc(void *ptr, size_t size)
+{
+	void	*result;
+
+	malloc_lock();
+	result = realloc_unlocked(ptr, size);
+	malloc_unlock();
+	return (result);
 }
