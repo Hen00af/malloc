@@ -161,6 +161,7 @@ typedef struct s_state
 {
 	t_zone	*zones;
 	size_t	page_size;
+	size_t	max_alloc;
 	int		initialized;
 }	t_state;
 
@@ -179,5 +180,10 @@ size_t	ft_page_size(void);
 int		size_to_zone_type(size_t size);
 size_t	zone_size_for(int type, size_t payload);
 size_t	max_payload_for(int type);
+
+/* zone.c — mmap / munmap を呼ぶのはここだけ */
+t_zone	*zone_create(int type, size_t payload);
+void	zone_destroy(t_zone *zone);
+int		zone_contains(t_zone *zone, void *ptr);
 
 #endif
