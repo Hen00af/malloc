@@ -199,6 +199,7 @@ extern pthread_mutex_t	g_malloc_lock;
 
 /* utils.c */
 size_t	align_up(size_t n, size_t alignment);
+size_t	adjust_size(size_t size);
 size_t	ft_page_size(void);
 int		size_to_zone_type(size_t size);
 size_t	zone_size_for(int type, size_t payload);
