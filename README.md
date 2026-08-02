@@ -26,6 +26,8 @@ libft_malloc.so -> 上記        (シンボリックリンク)
 
 ```sh
 make          # libft → libft_malloc_$(HOSTTYPE).so → symlink
+make preload  # 差し替え専用の変種 (macOS で必要。下記)
+make test     # 全テスト実行
 make clean    # .o を削除
 make fclean   # 生成物をすべて削除
 make re
@@ -35,13 +37,51 @@ make re
 
 ## 使い方
 
-```sh
-# macOS
-DYLD_INSERT_LIBRARIES=./libft_malloc.so DYLD_FORCE_FLAT_NAMESPACE=1 ./your_program
+### リンクして使う
 
+```sh
+cc your_program.c -L. -lft_malloc
+```
+
+### 既存プログラムを差し替える
+
+```sh
 # Linux
 LD_PRELOAD=./libft_malloc.so ./your_program
+
+# macOS
+make preload
+DYLD_INSERT_LIBRARIES=$PWD/libft_malloc_preload.so ./your_program
 ```
+
+**macOS で専用の変種が必要な理由。**
+macOS 15 では `DYLD_INSERT_LIBRARIES` + `DYLD_FORCE_FLAT_NAMESPACE=1` では
+`malloc` を乗っ取れない（実測。ライブラリはロードされ、シンボルも
+エクスポートされているのに、呼び出しは libSystem に行く）。
+
+現行 dyld で確実なのは `__DATA,__interpose` セクションによる interposing。
+ただしこの仕組みは「置換対象アドレスがリンク時に確定していること」を要求し、
+**自分の image が `malloc` を定義していると `&malloc` が自己参照になって
+何も起きない**（実験で確認済み）。
+
+そこで `make preload` は実装の名前を `ft_*` にずらした変種を別途ビルドする。
+subject の成果物 `libft_malloc_$(HOSTTYPE).so` の中身と挙動は一切変わらない。
+
+## テスト
+
+```sh
+make test
+```
+
+| テスト | 内容 |
+|---|---|
+| `test_core` | ホワイトボックス。各操作後に内部構造の不変条件を検査 |
+| `test_thread` | 8スレッド並行 + malloc 稼働中の fork |
+| `test_replace` | ft_malloc を知らない普通のプログラム。差し替えて実行 |
+
+検査する不変条件: 被覆（隙間なし）/ 双方向リンク / 16バイト境界 /
+`size ≤ 容量` / 隣接空きブロックの結合済み / マジックナンバー /
+`free_bytes` の会計 / ゾーン種別の純度
 
 ## デバッグ機能（bonus）
 

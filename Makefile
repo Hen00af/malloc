@@ -64,10 +64,29 @@ SRCS		:= state.c \
 			   show_alloc_mem.c \
 			   lock.c \
 			   debug.c \
-			   show_alloc_mem_ex.c
+			   show_alloc_mem_ex.c \
+			   malloc_size.c
 
 OBJS		:= $(addprefix $(OBJS_DIR)/, $(SRCS:.c=.o))
 DEPS		:= $(OBJS:.o=.d)
+
+# ---------------------------------------------------------------------------
+#  差し替え専用の変種 (macOS)
+#
+#  macOS 15 では DYLD_INSERT_LIBRARIES + DYLD_FORCE_FLAT_NAMESPACE で
+#  malloc を乗っ取れない (実測)。現行 dyld で確実なのは
+#  __DATA,__interpose による interposing だが、この仕組みは
+#  「自分の image が malloc を定義していると &malloc が自己参照になる」
+#  という制約を持つ。
+#  そこで実装の名前を ft_* にずらした変種を別途ビルドする。
+#  subject の成果物 $(NAME) の中身と挙動は一切変わらない。
+# ---------------------------------------------------------------------------
+PRELOAD		:= libft_malloc_preload_$(HOSTTYPE).so
+PRELOAD_LINK := libft_malloc_preload.so
+PRE_DIR		:= objs_preload
+PRE_SRCS	:= $(SRCS) interpose.c
+PRE_OBJS	:= $(addprefix $(PRE_DIR)/, $(PRE_SRCS:.c=.o))
+PRE_DEPS	:= $(PRE_OBJS:.o=.d)
 
 # ---------------------------------------------------------------------------
 #  リンク
@@ -84,7 +103,7 @@ else
 endif
 LDLIBS		:= -lpthread
 
-.PHONY: all clean fclean re
+.PHONY: all clean fclean re preload test
 
 # ---------------------------------------------------------------------------
 #  2 段構成にしている理由
@@ -120,16 +139,45 @@ $(OBJS_DIR)/%.o: $(SRCS_DIR)/%.c
 
 -include $(DEPS)
 
+# ---------------------------------------------------------------------------
+#  preload 変種
+# ---------------------------------------------------------------------------
+preload:
+	@$(MAKE) --no-print-directory -C $(LIBFT_DIR)
+	@$(MAKE) --no-print-directory $(PRELOAD) $(PRELOAD_LINK)
+
+$(PRELOAD): $(PRE_OBJS) $(LIBFT)
+	@$(CC) -shared -Wl,-install_name,$(PRELOAD) -o $@ $(PRE_OBJS) \
+		$(LIBFT) $(LDLIBS)
+	@echo "built: $@"
+
+$(PRELOAD_LINK): $(PRELOAD)
+	@ln -sf $(PRELOAD) $(PRELOAD_LINK)
+	@echo "link : $(PRELOAD_LINK) -> $(PRELOAD)"
+
+$(PRE_DIR)/%.o: $(SRCS_DIR)/%.c
+	@mkdir -p $(PRE_DIR)
+	@$(CC) $(CFLAGS) -DFT_MALLOC_INTERPOSE $(INCLUDES) -MMD -MP -c $< -o $@
+
+-include $(PRE_DEPS)
+
+# ---------------------------------------------------------------------------
+#  テスト
+# ---------------------------------------------------------------------------
+test: all preload
+	@$(MAKE) --no-print-directory -C test run
+
 # `make $(NAME)` を単体で叩かれたとき用のフォールバック
 $(LIBFT):
 	@$(MAKE) --no-print-directory -C $(LIBFT_DIR)
 
 clean:
 	@$(MAKE) --no-print-directory -C $(LIBFT_DIR) clean
-	@rm -rf $(OBJS_DIR)
+	@$(MAKE) --no-print-directory -C test clean
+	@rm -rf $(OBJS_DIR) $(PRE_DIR)
 
 fclean: clean
 	@$(MAKE) --no-print-directory -C $(LIBFT_DIR) fclean
-	@rm -f $(NAME) $(LINK)
+	@rm -f $(NAME) $(LINK) $(PRELOAD) $(PRELOAD_LINK)
 
 re: fclean all

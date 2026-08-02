@@ -5,6 +5,12 @@
 *.a
 libft_malloc.so
 libft_malloc_*.so
+objs/
+objs_preload/
+test/test_core
+test/test_thread
+test/test_replace
+*.dSYM/
 
 # subject / local material (not part of the deliverable)
 *.pdf
