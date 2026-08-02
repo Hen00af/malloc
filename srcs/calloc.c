@@ -58,7 +58,13 @@ void	*calloc(size_t count, size_t size)
 	ptr = malloc(total);
 	if (!ptr)
 		return (NULL);
-	if (size_to_zone_type(adjust_size(total)) != ZONE_LARGE)
+	/*
+	** MallocPreScribble が有効なとき、malloc は領域を 0xAA で塗っている。
+	** その場合はゼロ埋めを省略できない。省略すると calloc が
+	** 0xAA まみれの領域を返し、デバッグ機能自体がバグの原因になる。
+	*/
+	if (g_malloc.debug.pre_scribble
+		|| size_to_zone_type(adjust_size(total)) != ZONE_LARGE)
 		ft_bzero(ptr, total);
 	return (ptr);
 }

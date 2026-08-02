@@ -84,6 +84,7 @@ void	*malloc_unlocked(size_t size)
 	t_block	*block;
 	int		type;
 
+	debug_load();
 	need = adjust_size(size);
 	if (need == 0)
 	{
@@ -98,8 +99,11 @@ void	*malloc_unlocked(size_t size)
 	if (!block)
 	{
 		errno = ENOMEM;
+		debug_log("malloc FAILED", NULL, size);
 		return (NULL);
 	}
+	debug_scribble_fresh(block_payload(block), size);
+	debug_log("malloc", block_payload(block), size);
 	return (block_payload(block));
 }
 

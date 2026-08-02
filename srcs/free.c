@@ -78,7 +78,14 @@ void	free_unlocked(void *ptr)
 		return ;
 	if (block->is_free)
 		return ;
+	debug_log("free", ptr, block->size);
 	capacity = block_capacity(zone, block);
+	/*
+	** スクリブルは結合より前に行う。結合すると隣のブロックのヘッダを
+	** 吸収して自分のペイロード範囲が広がるため、後で埋めると
+	** 生きているデータまで潰しかねない。
+	*/
+	debug_scribble_freed(ptr, capacity);
 	block->is_free = 1;
 	block->size = capacity;
 	zone->free_bytes += capacity;

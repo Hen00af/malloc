@@ -180,13 +180,41 @@ _Static_assert(ZONE_HEADER_SIZE % ALIGNMENT == 0, "zone header misaligned");
 ** そこで管理情報はすべて 1 つの構造体にまとめる。
 ** ページサイズやデバッグ設定を個別のグローバルにすると即座に違反する。
 */
+/*
+** bonus: デバッグ設定。環境変数で切り替える。
+** これも t_state の中に入れる。別のグローバルにすると 2 個制限を超える。
+*/
+typedef struct s_debug
+{
+	int	loaded;
+	int	scribble;
+	int	pre_scribble;
+	int	verbose;
+	int	dump_at_exit;
+}	t_debug;
+
 typedef struct s_state
 {
 	t_zone	*zones;
 	size_t	page_size;
 	size_t	max_alloc;
+	t_debug	debug;
 	int		initialized;
 }	t_state;
+
+/*
+** 解放済み領域を埋めるパターン (システム malloc の MallocScribble に倣う)。
+**
+** 0x55 と 0xAA を選ぶ理由:
+**   - 0x00 や 0xFF と違い「たまたまそう見える」ことが少ない
+**   - ポインタとして解釈すると 0x5555555555555555 という明らかに不正な
+**     アドレスになり、参照した瞬間に SEGV する = バグが即座に露見する
+**   - 0x55 = 0b01010101, 0xAA = 0b10101010 で互いに反転。
+**     どちらのパターンが見えたかで「解放後に読んだ」のか
+**     「初期化前に読んだ」のかを区別できる
+*/
+# define SCRIBBLE_FREED		0x55
+# define SCRIBBLE_FRESH		0xAA
 
 extern t_state			g_malloc;
 extern pthread_mutex_t	g_malloc_lock;
@@ -256,6 +284,12 @@ void	malloc_lock(void);
 void	malloc_unlock(void);
 void	*malloc_unlocked(size_t size);
 void	free_unlocked(void *ptr);
+
+/* debug.c — bonus: デバッグ用環境変数 */
+void	debug_load(void);
+void	debug_scribble_fresh(void *ptr, size_t size);
+void	debug_scribble_freed(void *ptr, size_t size);
+void	debug_log(const char *op, void *ptr, size_t size);
 
 /* output.c — printf を使わない出力 */
 void	out_init(t_outbuf *buf, int fd);

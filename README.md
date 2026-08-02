@@ -43,6 +43,23 @@ DYLD_INSERT_LIBRARIES=./libft_malloc.so DYLD_FORCE_FLAT_NAMESPACE=1 ./your_progr
 LD_PRELOAD=./libft_malloc.so ./your_program
 ```
 
+## デバッグ機能（bonus）
+
+環境変数で切り替える。システム malloc の同名変数に倣っている。
+
+| 変数 | 効果 |
+|---|---|
+| `MallocScribble=1` | 解放時に `0x55` で埋める → use-after-free が即 SEGV で露見 |
+| `MallocPreScribble=1` | 確保時に `0xAA` で埋める → 未初期化領域の読み出しが露見 |
+| `MallocVerbose=1` | 全操作を stderr に記録 |
+| `MallocDumpAtExit=1` | 終了時に `show_alloc_mem_ex()` を出力 → 解放漏れ検出 |
+
+```sh
+MallocScribble=1 MallocPreScribble=1 ./your_program
+```
+
+`show_alloc_mem_ex()` は空きブロック・16進ダンプ・断片化率を含む詳細を出す。
+
 ## ドキュメント
 
 実装の背景知識は [docs/00-index.md](docs/00-index.md) の講義シリーズにまとめてある。
